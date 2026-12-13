@@ -832,6 +832,16 @@ export async function exportScenario(id: string): Promise<Blob> {
   return new Blob([csv], { type: 'text/csv' });
 }
 
+export async function exportScenarioXlsx(id: string): Promise<Blob> {
+  const res = await fetchWithTimeout(`/api/v1/scenarios/${id}/export.xlsx`, {
+    headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  });
+  if (!res.ok) {
+    throw new Error(`Excel export failed (${res.status})`);
+  }
+  return res.blob();
+}
+
 export async function getPlanResilience(planId: string): Promise<PlanResilienceResponse> {
   return request<PlanResilienceResponse>(`/api/v1/plans/${planId}/resilience`);
 }

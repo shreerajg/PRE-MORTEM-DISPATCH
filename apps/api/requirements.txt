@@ -5,6 +5,7 @@ uvicorn[standard]==0.48.0
 pydantic==2.13.5
 pydantic-settings==2.15.0
 python-multipart==0.0.32
+openpyxl==3.1.5
 
 # Optional exact-optimum solver (large download; the app falls back to greedy):
 #   pip install -r requirements-ortools.txt

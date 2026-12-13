@@ -21,7 +21,7 @@ number computed, not narrated.
 | 3 | **Disruption Lab** | Mutates *real planning inputs* — reduced stock, zeroed supply, a closed lane, or added transit days — alone or up to five at once, applied in order. Impact is the difference between two computed plans. |
 | 4 | **Recovery** | Re-plans using contingency lanes and priority ordering, lists each concrete allocation change with its unit cost, and names the constraint behind every residual gap. |
 | 5 | **Compare** | Baseline / disrupted / recovered side by side, with server-computed deltas and a written trade-off. |
-| 6 | **Exports** | CSV built from the stored plan data, so it matches the screen exactly. |
+| 6 | **Exports** | CSV or Excel (.xlsx) built from the stored plan data, so they match the screen exactly. |
 
 ### The demo story in numbers (bundled sample network)
 
@@ -62,6 +62,9 @@ limiting destination×product rows. It never reports a success it cannot compute
 - **Solver-tested mitigations** — up to six isolated actions (activate a backup lane, add lane
   capacity, create an inventory buffer, or expedite a route) are re-solved individually. The UI
   shows the units actually restored, deadline units protected, marginal cost and residual gap.
+- **CSV and Excel exports** — the scenario downloads as CSV or as a multi-sheet `.xlsx`
+  workbook (`Overview`, `Allocations`, `Unmet`, `KPIs`) built from the stored plan data, with
+  spreadsheet-formula escaping so imported text is never evaluated by a spreadsheet app.
 
 ### How it serves both sides of the supply chain
 

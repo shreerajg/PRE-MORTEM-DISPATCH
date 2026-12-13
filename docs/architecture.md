@@ -58,7 +58,7 @@ the whole history.
 | `services/kpi.py` | KPI + delivery-risk + risk score | Depend on persistence |
 | `services/normalize.py` | CSV row → typed domain object | Silently drop rows |
 | `services/validation.py` | CSV parsing + schema/referential checks | Persist anything |
-| `services/reporting.py` | CSV export bytes | Recompute metrics |
+| `services/reporting.py` | CSV/Excel (.xlsx) export bytes | Recompute metrics |
 | `repo/database.py` | Persistence | Contain business rules |
 | `core/*` | Config, errors | Domain logic |
 

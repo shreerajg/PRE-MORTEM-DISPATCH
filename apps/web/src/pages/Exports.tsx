@@ -8,7 +8,7 @@ import { Badge } from '../components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { PageHeader } from '../components/PageHeader';
 import { ScenarioPicker } from '../components/ScenarioPicker';
-import { compareScenario, exportScenario, listScenarios } from '../lib/api';
+import { compareScenario, exportScenario, exportScenarioXlsx, listScenarios } from '../lib/api';
 import { useAppStore } from '../stores/appStore';
 
 const CONTENTS = [
@@ -70,6 +70,30 @@ export default function Exports() {
     }
   };
 
+  const doExportXlsx = async () => {
+    setError(null);
+    setDone(null);
+    setDownloading(true);
+    try {
+      const blob = await exportScenarioXlsx(sid);
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = `pre-mortem-scenario-${sid.slice(0, 8)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(href);
+      setDone(
+        `Downloaded pre-mortem-scenario-${sid.slice(0, 8)}.xlsx (${Math.max(1, Math.round(blob.size / 1024))} KB)`,
+      );
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   return (
     <div className="space-y-7">
       <PageHeader
@@ -88,7 +112,7 @@ export default function Exports() {
             Export scenario results
           </CardTitle>
           <CardDescription>
-            CSV is generated server-side from stored plan data, so it matches the dashboard exactly.
+            CSV and Excel are generated server-side from stored plan data, so they match the dashboard exactly.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -119,10 +143,16 @@ export default function Exports() {
                 ) : null}
               </div>
 
-              <Button onClick={doExport} disabled={!sid || downloading} className="w-full sm:w-auto">
-                <Download className="h-4 w-4" />
-                {downloading ? 'Preparing…' : 'Download CSV'}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={doExport} disabled={!sid || downloading} variant="outline" className="w-full sm:w-auto">
+                  <Download className="h-4 w-4" />
+                  {downloading ? 'Preparing…' : 'Download CSV'}
+                </Button>
+                <Button onClick={doExportXlsx} disabled={!sid || downloading} className="w-full sm:w-auto">
+                  <FileSpreadsheet className="h-4 w-4" />
+                  {downloading ? 'Preparing…' : 'Download Excel (.xlsx)'}
+                </Button>
+              </div>
 
               {error ? (
                 <div className="flex items-start gap-2 rounded-xl border border-red-600/15 bg-red-50 p-3 text-[12.5px] text-red-700">
@@ -161,11 +191,16 @@ export default function Exports() {
                   server-rendered
                 </span>
               </div>
-              <div className="relative mt-4 truncate font-mono text-[11.5px] text-white/80">
-                {sid ? `pre-mortem-scenario-${sid.slice(0, 8)}.csv` : 'pre-mortem-scenario-xxxxxxxx.csv'}
+              <div className="relative mt-4 space-y-1 font-mono text-[11.5px] text-white/80">
+                <div className="truncate">
+                  {sid ? `pre-mortem-scenario-${sid.slice(0, 8)}.csv` : 'pre-mortem-scenario-xxxxxxxx.csv'}
+                </div>
+                <div className="truncate">
+                  {sid ? `pre-mortem-scenario-${sid.slice(0, 8)}.xlsx` : 'pre-mortem-scenario-xxxxxxxx.xlsx'}
+                </div>
               </div>
               <div className="relative mt-1 font-mono text-[9px] uppercase tracking-[0.14em] text-white/30">
-                text/csv · UTF-8 · attachment
+                text/csv · .xlsx · attachment
               </div>
               <div className="relative mt-4 space-y-1.5 border-t border-white/[0.07] pt-3 font-mono text-[9.5px] text-white/40">
                 <div className="flex items-center justify-between">

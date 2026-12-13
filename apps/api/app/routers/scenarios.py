@@ -11,7 +11,7 @@ from app.domain.schemas import DisruptionRequest, ScenarioCreate, ScenarioRename
 from app.repo import database as db
 from app.services.advisory import scenario_brief
 from app.services.audit import record as record_activity
-from app.services.reporting import export_scenario_csv
+from app.services.reporting import export_scenario_csv, export_scenario_xlsx
 from app.services.scenario_service import (
     _clean_name,
     _stored_disruptions,
@@ -437,9 +437,8 @@ def _bottleneck_narrative(plan) -> str:
     return explanation
 
 
-@router.get("/{scenario_id}/export")
-def export_scenario_file(scenario_id: str):
-    """Download the scenario as CSV — allocations, unmet demand and KPIs, baseline → recovered."""
+def _load_scenario_plans(scenario_id: str):
+    """Fetch a scenario and its baseline/disrupted/recovered plans, or 404."""
     scen = db.get_scenario(scenario_id)
     if not scen:
         raise HTTPException(status_code=404, detail=f"Scenario {scenario_id} not found")
@@ -452,6 +451,13 @@ def export_scenario_file(scenario_id: str):
     ordered = [p for p in plans.values() if p]
     if not ordered:
         raise HTTPException(status_code=404, detail="No plans found for this scenario")
+    return scen, ordered
+
+
+@router.get("/{scenario_id}/export")
+def export_scenario_file(scenario_id: str):
+    """Download the scenario as CSV — allocations, unmet demand and KPIs, baseline → recovered."""
+    scen, ordered = _load_scenario_plans(scenario_id)
 
     try:
         payload = export_scenario_csv(scen, ordered)
@@ -462,5 +468,23 @@ def export_scenario_file(scenario_id: str):
     return Response(
         content=payload,
         media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{scenario_id}/export.xlsx")
+def export_scenario_xlsx_file(scenario_id: str):
+    """Download the scenario as an Excel workbook — allocations, unmet and KPIs on separate sheets."""
+    scen, ordered = _load_scenario_plans(scenario_id)
+
+    try:
+        payload = export_scenario_xlsx(scen, ordered)
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to export scenario as Excel") from None
+
+    filename = f"pre-mortem-scenario-{scenario_id[:8]}.xlsx"
+    return Response(
+        content=payload,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

@@ -1,6 +1,7 @@
 # API contract — `/api/v1`
 
-All endpoints return JSON except `/scenarios/{id}/export`, which returns CSV.
+All endpoints return JSON except `/scenarios/{id}/export` (CSV) and
+`/scenarios/{id}/export.xlsx` (Excel workbook).
 Every response carries `X-Request-ID` (caller-supplied values are preserved) and
 `X-Process-Time-Ms`. Errors use a single envelope that repeats the id:
 
@@ -447,6 +448,22 @@ Values are the stored computed plan — nothing is recomputed at export time. Te
 from imported data or scenario names that begin (after whitespace) with `=`, `+`, `-` or
 `@` are prefixed with an apostrophe to prevent spreadsheet formula execution when opening
 the export; numeric values remain numeric.
+
+### `GET /scenarios/{id}/export.xlsx`
+`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` with
+`Content-Disposition: attachment; filename="pre-mortem-scenario-xxxxxxxx.xlsx"`.
+
+A four-sheet workbook mirroring the CSV export:
+
+| Sheet | Contents |
+|---|---|
+| `Overview` | Scenario identity and the baseline/disrupted/recovered plan list |
+| `Allocations` | Every shipment — `plan`, `warehouse_id`, `destination_id`, `product_id`, `route_id`, `quantity` |
+| `Unmet` | Gaps — `plan`, `destination_id`, `product_id`, `quantity`, `priority` |
+| `KPIs` | Flattened `metric`/`value` pairs per plan; nested breakdowns are JSON-encoded |
+
+Same stored data (nothing recomputed), same spreadsheet-formula escaping as CSV, and
+quantities/KPI numbers remain numeric.
 
 ---
 
