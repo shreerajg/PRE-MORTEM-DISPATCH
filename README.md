@@ -21,7 +21,7 @@ number computed, not narrated.
 | 3 | **Disruption Lab** | Mutates *real planning inputs* — reduced stock, zeroed supply, a closed lane, or added transit days — alone or up to five at once, applied in order. Impact is the difference between two computed plans. |
 | 4 | **Recovery** | Re-plans using contingency lanes and priority ordering, lists each concrete allocation change with its unit cost, and names the constraint behind every residual gap. |
 | 5 | **Compare** | Baseline / disrupted / recovered side by side, with server-computed deltas and a written trade-off. |
-| 6 | **Exports** | CSV or Excel (.xlsx) built from the stored plan data, so they match the screen exactly. |
+| 6 | **Exports** | CSV or Excel (.xlsx) built from the stored plan data, so they match the screen exactly — including a single workbook of all scenarios. |
 
 ### The demo story in numbers (bundled sample network)
 
@@ -52,6 +52,12 @@ limiting destination×product rows. It never reports a success it cannot compute
   earlier demand. The badge tooltip shows the supporting numbers.
 - **Named, disposable scenarios** — name a run, rename it, and delete it together with its
   disrupted/recovered plans. The baseline plan is never deleted.
+- **Fork a scenario** — duplicate any run with one click: the same baseline and disruption
+  configuration are replayed into a fresh, independent scenario (new plan ids). Copies are
+  named `… (copy)`, then `… (copy 2)`, and so on — handy for exploring variants of the same
+  failure.
+- **Notes on a run** — attach free-text context to a scenario from the Recovery page; the
+  text is stored with the run and appears in lists and exports, and can be cleared.
 - **Severity sweeps** — for stock shortages and lane delays, re-solve 2–7 severity points
   against the same baseline. Shortage curves chart fulfilment and unmet units; delay curves
   chart deadline exposure, because volume stays at 100%. Each point names its dominant cause,
@@ -64,7 +70,9 @@ limiting destination×product rows. It never reports a success it cannot compute
   shows the units actually restored, deadline units protected, marginal cost and residual gap.
 - **CSV and Excel exports** — the scenario downloads as CSV or as a multi-sheet `.xlsx`
   workbook (`Overview`, `Allocations`, `Unmet`, `KPIs`) built from the stored plan data, with
-  spreadsheet-formula escaping so imported text is never evaluated by a spreadsheet app.
+  spreadsheet-formula escaping so imported text is never evaluated by a spreadsheet app. A
+  **download-all-scenarios** Excel file covers every run (one sheet per scenario) for a
+  single archive.
 
 ### How it serves both sides of the supply chain
 
@@ -194,7 +202,7 @@ OR-Tools ran.
 
 ```bash
 # Backend: allocation, lifecycle, resilience and full API workflow
-apps/api/.venv/Scripts/python -m pytest apps/api/tests -q  # 102 passed (Windows)
+apps/api/.venv/Scripts/python -m pytest apps/api/tests -q  # 116 passed (Windows)
 # On macOS/Linux, use apps/api/.venv/bin/python instead.
 
 # Frontend typecheck + production build

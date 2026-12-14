@@ -290,3 +290,167 @@ def export_scenario_xlsx(scenario, plans) -> bytes:
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def export_all_scenarios_xlsx(items) -> bytes:
+    """Render every scenario into one Excel workbook.
+
+    ``items`` is a list of dicts shaped as ``{"scenario": scen, "plans": [plan, ...]}``
+    (plans in display order, baseline → recovered). The workbook has an Overview sheet
+    plus one sheet per scenario with sectioned Allocations / Unmet / KPIs rows — the
+    same data as a single-scenario export, flattened onto one sheet per run.
+    """
+    import json
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    header_font = Font(bold=True)
+    header_fill = PatternFill("solid", fgColor="EEF2F7")
+
+    def _write_headers(sheet, headers):
+        sheet.append(list(headers))
+        for col, _ in enumerate(headers, start=1):
+            cell = sheet.cell(row=1, column=col)
+            cell.font = header_font
+            cell.fill = header_fill
+        sheet.freeze_panes = "A2"
+
+    def _plan_list(plans):
+        if isinstance(plans, dict):
+            return list(plans.values())
+        if isinstance(plans, list):
+            return plans
+        return [plans]
+
+    def _sheet_title(key, used):
+        base = (str(key) or "scenario").strip()
+        for ch in "[]:*?/\\":
+            base = base.replace(ch, "_")
+        title = base[:28] or "scenario"
+        candidate = title
+        index = 2
+        while candidate in used:
+            suffix = f"_{index}"
+            candidate = f"{title[: 28 - len(suffix)]}{suffix}"
+            index += 1
+        used.add(candidate)
+        return candidate
+
+    wb = Workbook()
+    overview = wb.active
+    overview.title = "Overview"
+    overview["A1"] = "Pre-Mortem Dispatch — All Scenarios Export"
+    overview["A1"].font = Font(bold=True, size=13)
+    overview.append([])
+    _write_headers(
+        overview,
+        ["scenario_id", "name", "status", "baseline_plan_id", "disrupted_plan_id", "recovered_plan_id", "notes"],
+    )
+
+    used_sheets = {"Overview"}
+    for item in items or []:
+        scen = item.get("scenario", {})
+        scenario_id = scen.get("id", "scenario") if isinstance(scen, dict) else getattr(scen, "id", "scenario")
+        scenario_name = scen.get("name") if isinstance(scen, dict) else getattr(scen, "name", None)
+        status = scen.get("status") if isinstance(scen, dict) else getattr(scen, "status", None)
+        notes = scen.get("notes") if isinstance(scen, dict) else getattr(scen, "notes", None)
+        overview.append([
+            _spreadsheet_safe(scenario_id),
+            _spreadsheet_safe(scenario_name) if scenario_name else None,
+            _spreadsheet_safe(status) if status else None,
+            _spreadsheet_safe(scen.get("baseline_plan_id")) if isinstance(scen, dict) else None,
+            _spreadsheet_safe(scen.get("disrupted_plan_id")) if isinstance(scen, dict) else None,
+            _spreadsheet_safe(scen.get("recovered_plan_id")) if isinstance(scen, dict) else None,
+            _spreadsheet_safe(notes) if notes else None,
+        ])
+
+        normalized = [_normalize_plan(p) for p in _plan_list(item.get("plans"))]
+        ws = wb.create_sheet(_sheet_title(scenario_id, used_sheets))
+        if scenario_name:
+            ws["A1"] = _spreadsheet_safe(f"Scenario: {scenario_name} ({scenario_id})")
+        else:
+            ws["A1"] = _spreadsheet_safe(f"Scenario: {scenario_id}")
+        ws["A1"].font = Font(bold=True, size=12)
+
+        ws.append([])
+        _write_headers(ws, ["plan_type", "plan_id"])
+        for pid, ptype, _a, _u, _k in normalized:
+            ws.append([_spreadsheet_safe(ptype), _spreadsheet_safe(pid)])
+        ws.append([])
+
+        _write_headers(ws, ["plan", "warehouse_id", "destination_id", "product_id", "route_id", "quantity"])
+        for _pid, ptype, allocations, _u, _k in normalized:
+            for a in allocations or []:
+                if isinstance(a, dict):
+                    ws.append([
+                        _spreadsheet_safe(ptype),
+                        _spreadsheet_safe(a.get("warehouse_id", "")),
+                        _spreadsheet_safe(a.get("destination_id", "")),
+                        _spreadsheet_safe(a.get("product_id", "")),
+                        _spreadsheet_safe(a.get("route_id", "")),
+                        a.get("quantity", ""),
+                    ])
+                else:
+                    ws.append([
+                        _spreadsheet_safe(ptype),
+                        _spreadsheet_safe(getattr(a, "warehouse_id", "")),
+                        _spreadsheet_safe(getattr(a, "destination_id", "")),
+                        _spreadsheet_safe(getattr(a, "product_id", "")),
+                        _spreadsheet_safe(getattr(a, "route_id", "")),
+                        getattr(a, "quantity", ""),
+                    ])
+        ws.append([])
+
+        _write_headers(ws, ["plan", "destination_id", "product_id", "quantity", "priority"])
+        for _pid, ptype, _a, unmet, _k in normalized:
+            for u in unmet or []:
+                if isinstance(u, dict):
+                    ws.append([
+                        _spreadsheet_safe(ptype),
+                        _spreadsheet_safe(u.get("destination_id", "")),
+                        _spreadsheet_safe(u.get("product_id", "")),
+                        u.get("quantity", ""),
+                        u.get("priority", ""),
+                    ])
+                else:
+                    ws.append([
+                        _spreadsheet_safe(ptype),
+                        _spreadsheet_safe(getattr(u, "destination_id", "")),
+                        _spreadsheet_safe(getattr(u, "product_id", "")),
+                        getattr(u, "quantity", ""),
+                        getattr(u, "priority", ""),
+                    ])
+        ws.append([])
+
+        _write_headers(ws, ["plan", "metric", "value"])
+        for _pid, ptype, _a, _u, kpis in normalized:
+            if isinstance(kpis, dict):
+                items_iter = kpis.items()
+            else:
+                try:
+                    items_iter = (kpis.model_dump() if hasattr(kpis, "model_dump") else dict(kpis)).items()
+                except Exception:
+                    items_iter = [("kpis", str(kpis))]
+            for metric, value in items_iter:
+                if isinstance(value, dict):
+                    value = json.dumps(value)
+                ws.append([
+                    _spreadsheet_safe(ptype),
+                    _spreadsheet_safe(str(metric)),
+                    _spreadsheet_safe(value),
+                ])
+
+    def _fit(sheet, min_w=10, max_w=42):
+        for col in sheet.columns:
+            letter = get_column_letter(col[0].column)
+            longest = max((len(str(cell.value)) if cell.value is not None else 0) for cell in col)
+            sheet.column_dimensions[letter].width = min(max(longest + 2, min_w), max_w)
+
+    for sheet in wb.worksheets:
+        _fit(sheet)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()

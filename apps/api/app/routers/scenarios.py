@@ -11,11 +11,16 @@ from app.domain.schemas import DisruptionRequest, ScenarioCreate, ScenarioRename
 from app.repo import database as db
 from app.services.advisory import scenario_brief
 from app.services.audit import record as record_activity
-from app.services.reporting import export_scenario_csv, export_scenario_xlsx
+from app.services.reporting import (
+    export_all_scenarios_xlsx,
+    export_scenario_csv,
+    export_scenario_xlsx,
+)
 from app.services.scenario_service import (
     _clean_name,
     _stored_disruptions,
     create_disrupted_scenario,
+    duplicate_scenario,
     recover_scenario,
 )
 from app.services.sensitivity import run_sensitivity_sweep
@@ -50,6 +55,7 @@ def _scenario_summary(
     return {
         "id": scen["id"],
         "name": scen.get("name"),
+        "notes": scen.get("notes"),
         "status": scen.get("status"),
         "created_at": scen.get("created_at"),
         "baseline_plan_id": scen.get("baseline_plan_id"),
@@ -189,6 +195,38 @@ def sweep_scenario(body: SweepRequest):
     }
 
 
+@router.get("/export-all.xlsx")
+def export_all_scenarios_xlsx_file():
+    """Download every scenario as a single Excel workbook (one sheet per scenario)."""
+    scenarios = db.list_scenarios(limit=1000)
+    items = []
+    for scen in scenarios:
+        plans = {
+            "baseline": db.get_plan(scen["baseline_plan_id"]) if scen.get("baseline_plan_id") else None,
+            "disrupted": db.get_plan(scen["disrupted_plan_id"]) if scen.get("disrupted_plan_id") else None,
+            "recovered": db.get_plan(scen["recovered_plan_id"]) if scen.get("recovered_plan_id") else None,
+        }
+        ordered = [p for p in plans.values() if p]
+        if not ordered:
+            continue
+        items.append({"scenario": scen, "plans": ordered})
+
+    if not items:
+        raise HTTPException(status_code=404, detail="No scenarios to export")
+
+    try:
+        payload = export_all_scenarios_xlsx(items)
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to export scenarios as Excel") from None
+
+    filename = "pre-mortem-all-scenarios.xlsx"
+    return Response(
+        content=payload,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 @router.get("/{scenario_id}")
 def get_scenario(scenario_id: str):
     scen = db.get_scenario(scenario_id)
@@ -215,6 +253,36 @@ def rename_scenario(scenario_id: str, body: ScenarioRename):
         scenario_id,
         {"name": name, "previous_name": scen.get("name")},
     )
+    return {"scenario": db.get_scenario(scenario_id)}
+
+
+class ScenarioNotes(BaseModel):
+    notes: Optional[str] = None
+
+
+@router.post("/{scenario_id}/duplicate")
+def duplicate_scenario_route(scenario_id: str):
+    """Fork a scenario — copy its baseline and disruptions into a new named scenario."""
+    try:
+        return duplicate_scenario(scenario_id)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to duplicate scenario") from None
+
+
+@router.patch("/{scenario_id}/notes")
+def set_scenario_notes(scenario_id: str, body: ScenarioNotes):
+    """Attach free-text notes to a scenario; a blank value clears them."""
+    scen = db.get_scenario(scenario_id)
+    if not scen:
+        raise HTTPException(status_code=404, detail=f"Scenario {scenario_id} not found")
+    notes = (body.notes or "").strip() or None
+    try:
+        db.update_scenario(scenario_id, {"notes": notes})
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to save scenario notes") from None
+    record_activity("scenario.notes", "scenario", scenario_id, {"has_notes": bool(notes)})
     return {"scenario": db.get_scenario(scenario_id)}
 
 

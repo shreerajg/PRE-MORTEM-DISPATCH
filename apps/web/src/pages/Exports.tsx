@@ -8,7 +8,7 @@ import { Badge } from '../components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { PageHeader } from '../components/PageHeader';
 import { ScenarioPicker } from '../components/ScenarioPicker';
-import { compareScenario, exportScenario, exportScenarioXlsx, listScenarios } from '../lib/api';
+import { compareScenario, exportAllScenariosXlsx, exportScenario, exportScenarioXlsx, listScenarios } from '../lib/api';
 import { useAppStore } from '../stores/appStore';
 
 const CONTENTS = [
@@ -22,6 +22,7 @@ export default function Exports() {
   const { scenarioId, setScenarioId } = useAppStore();
   const [sid, setSid] = React.useState(scenarioId ?? '');
   const [downloading, setDownloading] = React.useState(false);
+  const [downloadingAll, setDownloadingAll] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [done, setDone] = React.useState<string | null>(null);
 
@@ -67,6 +68,30 @@ export default function Exports() {
       setError(String((e as Error).message));
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const doExportAllXlsx = async () => {
+    setError(null);
+    setDone(null);
+    setDownloadingAll(true);
+    try {
+      const blob = await exportAllScenariosXlsx();
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = 'pre-mortem-all-scenarios.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(href);
+      setDone(
+        `Downloaded pre-mortem-all-scenarios.xlsx (${Math.max(1, Math.round(blob.size / 1024))} KB) — one sheet per scenario`,
+      );
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setDownloadingAll(false);
     }
   };
 
@@ -153,6 +178,10 @@ export default function Exports() {
                   {downloading ? 'Preparing…' : 'Download Excel (.xlsx)'}
                 </Button>
               </div>
+              <Button variant="outline" onClick={doExportAllXlsx} disabled={downloadingAll} className="w-full sm:w-auto">
+                <FileSpreadsheet className="h-4 w-4" />
+                {downloadingAll ? 'Preparing…' : 'Download all scenarios (.xlsx)'}
+              </Button>
 
               {error ? (
                 <div className="flex items-start gap-2 rounded-xl border border-red-600/15 bg-red-50 p-3 text-[12.5px] text-red-700">

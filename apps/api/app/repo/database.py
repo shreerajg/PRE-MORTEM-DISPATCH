@@ -105,6 +105,7 @@ def init_db() -> None:
             CREATE TABLE IF NOT EXISTS scenarios (
                 id TEXT PRIMARY KEY,
                 name TEXT,
+                notes TEXT,
                 baseline_plan_id TEXT NOT NULL,
                 disruption TEXT NOT NULL DEFAULT '{}',
                 disrupted_plan_id TEXT,
@@ -133,12 +134,14 @@ def init_db() -> None:
             CREATE INDEX IF NOT EXISTS idx_activity_at ON activity(at DESC);
             """
         )
-        # Existing databases predate scenario names; add the column in place.
+        # Existing databases predate scenario columns; add them in place.
         scenario_columns = {
             row["name"] for row in conn.execute("PRAGMA table_info(scenarios)").fetchall()
         }
         if "name" not in scenario_columns:
             conn.execute("ALTER TABLE scenarios ADD COLUMN name TEXT")
+        if "notes" not in scenario_columns:
+            conn.execute("ALTER TABLE scenarios ADD COLUMN notes TEXT")
         conn.commit()
     finally:
         conn.close()
@@ -408,6 +411,7 @@ def get_scenario(scenario_id: str) -> Optional[Dict[str, Any]]:
         return {
             "id": row["id"],
             "name": row["name"] if "name" in row.keys() else None,
+            "notes": row["notes"] if "notes" in row.keys() else None,
             "baseline_plan_id": row["baseline_plan_id"],
             "disruption": _json_load(row["disruption"], {}),
             "disrupted_plan_id": row["disrupted_plan_id"],
@@ -434,6 +438,7 @@ def list_scenarios(limit: int = 50, offset: int = 0) -> List[Dict[str, Any]]:
                 {
                     "id": row["id"],
                     "name": row["name"] if "name" in row.keys() else None,
+                    "notes": row["notes"] if "notes" in row.keys() else None,
                     "baseline_plan_id": row["baseline_plan_id"],
                     "disruption": _json_load(row["disruption"], {}),
                     "disrupted_plan_id": row["disrupted_plan_id"],
@@ -453,7 +458,7 @@ def update_scenario(scenario_id: str, fields: Dict[str, Any]) -> None:
     ``fields`` values for ``disruption`` that are dicts/lists are JSON-encoded
     automatically.  Only whitelisted columns are applied.
     """
-    allowed = {"name", "baseline_plan_id", "disruption", "disrupted_plan_id", "recovered_plan_id", "status", "created_at"}
+    allowed = {"name", "notes", "baseline_plan_id", "disruption", "disrupted_plan_id", "recovered_plan_id", "status", "created_at"}
     updates: Dict[str, Any] = {}
     for key, value in fields.items():
         if key not in allowed:

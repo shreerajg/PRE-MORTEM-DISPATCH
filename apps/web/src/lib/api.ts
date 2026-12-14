@@ -295,6 +295,7 @@ export type RecoveryAction = {
 export type ScenarioSummary = {
   id: string;
   name?: string | null;
+  notes?: string | null;
   status: string;
   created_at: string;
   baseline_plan_id: string;
@@ -773,6 +774,31 @@ export async function deleteScenario(
   id: string,
 ): Promise<{ deleted: boolean; deleted_plan_ids: string[] }> {
   return request(`/api/v1/scenarios/${id}`, { method: 'DELETE' });
+}
+
+export async function duplicateScenario(id: string): Promise<ScenarioCreateResponse> {
+  return request<ScenarioCreateResponse>(`/api/v1/scenarios/${id}/duplicate`, { method: 'POST' });
+}
+
+export async function setScenarioNotes(
+  id: string,
+  notes: string,
+): Promise<{ scenario: ScenarioDetail['scenario'] }> {
+  return request(`/api/v1/scenarios/${id}/notes`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ notes }),
+  });
+}
+
+export async function exportAllScenariosXlsx(): Promise<Blob> {
+  const res = await fetchWithTimeout('/api/v1/scenarios/export-all.xlsx', {
+    headers: { Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  });
+  if (!res.ok) {
+    throw new Error(`All-scenarios Excel export failed (${res.status})`);
+  }
+  return res.blob();
 }
 
 export async function runSweep(

@@ -6,6 +6,7 @@ routers stay thin and free of allocation maths.
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -347,3 +348,53 @@ def recover_scenario(scenario_id: str) -> dict:
         "residual_unmet": residual_unmet,
         "residual_diagnosis": recovered_diagnosis,
     }
+
+
+_COPY_RE = re.compile(r"^(?P<base>.*?)(?:\s+\(copy(?:\s+(?P<n>\d+))?\))?$")
+
+
+def _next_copy_name(name: Optional[str], existing_names: List[str]) -> Optional[str]:
+    """Pick a unique ' (copy)' / ' (copy N)' variant of a scenario name."""
+    source = name if name is not None else "Scenario"
+    match = _COPY_RE.match(source)
+    base = match.group("base").strip() if match and match.group("base") else source
+    base = base or "Scenario"
+    used = set(existing_names or [])
+    if f"{base} (copy)" not in used:
+        return f"{base} (copy)"
+    n = 2
+    while f"{base} (copy {n})" in used:
+        n += 1
+    return f"{base} (copy {n})"
+
+
+def duplicate_scenario(scenario_id: str) -> dict:
+    """Fork a scenario — copy its baseline and disruption configuration into a new scenario.
+
+    The disruption event list is replayed against the same baseline plan, producing
+    fresh plan ids, so the copy is an independent run (recovery is not inherited).
+    """
+    scen = db.get_scenario(scenario_id)
+    if not scen:
+        raise HTTPException(status_code=404, detail=f"Scenario {scenario_id} not found")
+
+    requested = _stored_disruptions(scen.get("disruption", {}))
+    baseline_plan_id = scen["baseline_plan_id"]
+    existing_names = [s.get("name") for s in db.list_scenarios(limit=100) if s.get("name")]
+    copy_name = _next_copy_name(scen.get("name"), existing_names)
+
+    result = create_disrupted_scenario(baseline_plan_id, requested, name=copy_name)
+
+    record_activity(
+        "scenario.duplicated",
+        "scenario",
+        scenario_id,
+        {
+            "source_name": scen.get("name"),
+            "copy_scenario_id": result["scenario"]["id"],
+            "copy_name": copy_name,
+            "baseline_plan_id": baseline_plan_id,
+            "events": len(requested),
+        },
+    )
+    return result

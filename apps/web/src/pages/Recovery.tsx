@@ -5,12 +5,14 @@ import {
   ArrowLeftRight,
   ArrowRight,
   CheckCircle2,
+  Copy,
   HeartPulse,
   Pencil,
   RefreshCw,
   Route,
   ShieldCheck,
   Sparkles,
+  StickyNote,
   Trash2,
   Wrench,
   Zap,
@@ -30,11 +32,13 @@ import { CauseBadge } from '../components/CauseBadge';
 import {
   compareScenario,
   deleteScenario,
+  duplicateScenario,
   getScenario,
   getScenarioBrief,
   listScenarios,
   recoverScenario,
   renameScenario,
+  setScenarioNotes,
   type DisruptionRequest,
   type KPISnapshot,
   type RecoveryAction,
@@ -106,6 +110,8 @@ export default function Recovery() {
   const [sid, setSid] = React.useState(scenarioId ?? '');
   const [dialog, setDialog] = React.useState<'rename' | 'delete' | null>(null);
   const [briefRequested, setBriefRequested] = React.useState(false);
+  const [notesDraft, setNotesDraft] = React.useState('');
+  const [notesSaving, setNotesSaving] = React.useState(false);
 
   const { data: scenarioList } = useQuery({ queryKey: ['scenarios', 50], queryFn: () => listScenarios(50) });
   const scenarios = scenarioList?.scenarios ?? [];
@@ -120,6 +126,11 @@ export default function Recovery() {
   // Advisory re-solves are deliberately explicit; changing the run invalidates
   // the old request state instead of leaving another scenario's advice visible.
   React.useEffect(() => setBriefRequested(false), [sid]);
+
+  React.useEffect(() => {
+    const current = scenarios.find((s) => s.id === sid);
+    setNotesDraft(current?.notes ?? '');
+  }, [scenarios, sid]);
 
   const compareQuery = useQuery({
     queryKey: ['compare', sid],
@@ -185,6 +196,43 @@ export default function Recovery() {
     },
     onError: (err) => notify('Rename failed', String((err as Error).message), 'danger'),
   });
+
+  const duplicateMut = useMutation({
+    mutationFn: () => duplicateScenario(sid),
+    onSuccess: (res) => {
+      const newId = res.scenario.id;
+      setSid(newId);
+      setScenarioId(newId);
+      notify(
+        'Scenario duplicated',
+        `Forked as “${res.scenario.name ?? newId}” — same baseline and disruptions, fresh run.`,
+        'success',
+      );
+      qc.invalidateQueries({ queryKey: ['scenarios'] });
+      qc.invalidateQueries({ queryKey: ['activity'] });
+    },
+    onError: (err) => notify('Duplicate failed', String((err as Error).message), 'danger'),
+  });
+
+  const onDuplicate = () => {
+    if (!sid) return;
+    duplicateMut.mutate();
+  };
+
+  const onSaveNotes = async () => {
+    if (!sid) return;
+    setNotesSaving(true);
+    try {
+      await setScenarioNotes(sid, notesDraft);
+      notify('Notes saved', 'Scenario notes updated.', 'success');
+      qc.invalidateQueries({ queryKey: ['scenarios'] });
+      qc.invalidateQueries({ queryKey: ['scenario', sid] });
+    } catch (e) {
+      notify('Save failed', String((e as Error).message), 'danger');
+    } finally {
+      setNotesSaving(false);
+    }
+  };
 
   const onRename = () => {
     if (!sid) return;
@@ -295,6 +343,15 @@ export default function Recovery() {
               </Button>
               <Button
                 variant="outline"
+                onClick={onDuplicate}
+                disabled={!sid || duplicateMut.isPending}
+                aria-label="Duplicate scenario"
+                title="Fork this scenario — same baseline and disruptions, fresh run"
+              >
+                <Copy className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="outline"
                 onClick={onRename}
                 disabled={!sid || renameMut.isPending}
                 aria-label="Rename scenario"
@@ -348,6 +405,24 @@ export default function Recovery() {
                     </div>
                   ))}
                 </div>
+              </div>
+              <div className="mt-3 border-t border-slate-900/[0.06] pt-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 font-medium text-slate-700">
+                    <StickyNote className="h-3.5 w-3.5 text-slate-400" /> Notes
+                  </div>
+                  <Button size="sm" variant="outline" onClick={onSaveNotes} disabled={!sid || notesSaving}>
+                    {notesSaving ? 'Saving…' : 'Save notes'}
+                  </Button>
+                </div>
+                <textarea
+                  value={notesDraft}
+                  onChange={(e) => setNotesDraft(e.target.value)}
+                  rows={3}
+                  placeholder="Context for this run — for example, why this lane closure matters to the operator."
+                  aria-label="Scenario notes"
+                  className="mt-2 w-full resize-y rounded-lg border border-slate-300/80 bg-white p-2.5 text-[12px] leading-relaxed text-slate-700 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-slate-900/10"
+                />
               </div>
             </div>
           ) : null}

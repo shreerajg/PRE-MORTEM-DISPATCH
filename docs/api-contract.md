@@ -1,7 +1,7 @@
 # API contract — `/api/v1`
 
-All endpoints return JSON except `/scenarios/{id}/export` (CSV) and
-`/scenarios/{id}/export.xlsx` (Excel workbook).
+All endpoints return JSON except `/scenarios/{id}/export` (CSV), and
+`/scenarios/{id}/export.xlsx` / `/scenarios/export-all.xlsx` (Excel workbooks).
 Every response carries `X-Request-ID` (caller-supplied values are preserved) and
 `X-Process-Time-Ms`. Errors use a single envelope that repeats the id:
 
@@ -465,7 +465,29 @@ A four-sheet workbook mirroring the CSV export:
 Same stored data (nothing recomputed), same spreadsheet-formula escaping as CSV, and
 quantities/KPI numbers remain numeric.
 
+### `GET /scenarios/export-all.xlsx`
+`application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` with
+`Content-Disposition: attachment; filename="pre-mortem-all-scenarios.xlsx"`.
+
+A single workbook covering every stored scenario: an `Overview` sheet listing all
+scenarios (id, name, status, plan ids, notes), then one sheet per scenario containing
+the same flattened `Allocations` / `Unmet` / `KPIs` sections as the single-scenario
+export. Empty (no scenarios) returns `404`.
+
+### `POST /scenarios/{id}/duplicate`
+Fork a scenario: a new scenario is created from the same baseline plan and the same
+disruption configuration (events are replayed, so the copy gets fresh plan ids and is
+an independent run; recovery is not inherited). An unnamed copy is named
+`Scenario (copy)`; existing copies get an incrementing suffix (`copy 2`, `copy 3`, …).
+Returns the same shape as `POST /scenarios/`.
+
+### `PATCH /scenarios/{id}/notes`
+Body: `{"notes": string}`. Stores free-text notes on the scenario (returned in list and
+detail responses as `notes`). A blank or whitespace-only value clears the notes (`null`).
+
 ---
+
+## Activity
 
 ## Activity
 
@@ -484,7 +506,7 @@ recorded.
 ```
 Recorded actions: `dataset.created`, `dataset.renamed`, `dataset.deleted`,
 `plan.created`, `plan.deleted`, `scenario.created`, `scenario.recovered`,
-`scenario.renamed`, `scenario.deleted`.
+`scenario.renamed`, `scenario.deleted`, `scenario.duplicated`, `scenario.notes`.
 
 ---
 
