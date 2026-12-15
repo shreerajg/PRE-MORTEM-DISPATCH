@@ -23,6 +23,34 @@ number computed, not narrated.
 | 5 | **Compare** | Baseline / disrupted / recovered side by side, with server-computed deltas and a written trade-off. |
 | 6 | **Exports** | CSV or Excel (.xlsx) built from the stored plan data, so they match the screen exactly — including a single workbook of all scenarios. |
 
+### Feature overview
+
+The console is a complete distribution-intelligence workspace — six steps plus deep scenario
+tooling — and every number is computed, never narrated:
+
+- **Model & plan** — load the bundled sample network or upload six CSVs, then solve a
+  constraint-checked allocation (inventory, lane capacity, lane availability, product
+  eligibility, destination priority, and optional hard deadlines). Shows every shipment,
+  every gap, and the risk-score breakdown.
+- **Resilience** — score ordinary-lane redundancy, contingency coverage, capacity headroom,
+  inventory concentration and deadline margin *before* a failure is simulated, and rank
+  vulnerabilities by affected units × destination priority.
+- **Disruption Lab** — mutate real planning inputs (reduced stock, zeroed supply, closed
+  lanes, added transit days), alone or up to five compound events applied in order. Impact is
+  the difference between two computed plans.
+- **Recovery** — re-plan using contingency lanes and priority ordering, list each concrete
+  allocation change with its unit cost, and name the constraint behind every residual gap.
+- **Compare & Insights** — baseline/disrupted/recovered side by side with server-computed
+  deltas and a written trade-off, plus aggregated trend, disruption mix and recovery
+  economics.
+- **Exports** — CSV or multi-sheet Excel per scenario, **plus a single workbook of every
+  scenario** (one sheet per run) for one-click archiving.
+- **Scenario engine** — named, disposable runs; **fork/duplicate** any scenario; free-text
+  **notes** on a run; severity sweeps; consumer service briefs; and solver-tested
+  mitigations that re-solve each candidate action.
+- **Workspace management** — rename/delete datasets and plans, a server-recorded activity
+  trail, searchable selectors, and accessible focus-trapped dialogs.
+
 ### The demo story in numbers (bundled sample network)
 
 | Plan | Fulfilment | Unmet | Cost |
