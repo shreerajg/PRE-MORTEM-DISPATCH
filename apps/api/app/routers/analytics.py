@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import csv
+import io
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Query
+from fastapi.responses import Response
 
 from app.repo import database as db
 
@@ -28,12 +31,11 @@ def _mean(values: List[float]) -> Optional[float]:
     return round(sum(values) / len(values), 4) if values else None
 
 
-@router.get("/overview")
-def analytics_overview(limit: int = Query(default=50)):
-    """Aggregate the stored scenario history into trends and recovery economics.
+def _compute_overview(limit: int = 50) -> Dict[str, Any]:
+    """Aggregate stored scenario history into trends and recovery economics.
 
-    This is a read-only projection; every number is derived from stored KPIs,
-    nothing is recomputed at read time.
+    Read-only projection: every number is derived from stored KPIs, nothing is
+    recomputed at read time.
     """
     limit = max(1, min(limit, 100))
     rows = db.list_scenarios(limit=limit, offset=0)
@@ -139,3 +141,73 @@ def analytics_overview(limit: int = Query(default=50)):
         "by_type": by_type,
         "trend": items,
     }
+
+
+@router.get("/overview")
+def analytics_overview(limit: int = Query(default=50)):
+    return _compute_overview(limit)
+
+
+@router.get("/overview/export.csv")
+def analytics_overview_export(limit: int = Query(default=100)):
+    """Download the analytics overview as CSV — summary, per-type, and per-scenario trend."""
+    overview = _compute_overview(limit)
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    writer.writerow(["Pre-Mortem Dispatch — Analytics Overview"])
+    writer.writerow([])
+    s = overview["summary"]
+    writer.writerow(["summary"])
+    writer.writerow(["metric", "value"])
+    writer.writerow(["scenarios_analyzed", s.get("scenarios_analyzed")])
+    writer.writerow(["recovered", s.get("recovered")])
+    writer.writerow(["avg_disrupted_fulfillment", s.get("avg_disrupted_fulfillment")])
+    writer.writerow(["avg_recovery_cost", s.get("avg_recovery_cost")])
+    writer.writerow(["avg_restored_pp", s.get("avg_restored_pp")])
+    writer.writerow(["open_gap_scenarios", s.get("open_gap_scenarios")])
+    writer.writerow([])
+
+    by_type = overview.get("by_type", [])
+    writer.writerow(["by_type"])
+    writer.writerow(["type", "count", "avg_unmet_delta", "avg_fulfillment_drop_pp"])
+    for row in by_type:
+        writer.writerow([
+            row.get("type"),
+            row.get("count"),
+            row.get("avg_unmet_delta"),
+            row.get("avg_fulfillment_drop_pp"),
+        ])
+    writer.writerow([])
+
+    trend = overview.get("trend", [])
+    writer.writerow(["trend"])
+    writer.writerow([
+        "id", "name", "created_at", "status", "disruption_type",
+        "baseline_fulfillment", "disrupted_fulfillment", "recovered_fulfillment",
+        "cost_delta", "unmet_delta", "recovery_cost", "restored_pp", "residual_units",
+    ])
+    for row in trend:
+        writer.writerow([
+            row.get("id"),
+            row.get("name"),
+            row.get("created_at"),
+            row.get("status"),
+            row.get("disruption_type"),
+            row.get("baseline_fulfillment"),
+            row.get("disrupted_fulfillment"),
+            row.get("recovered_fulfillment"),
+            row.get("cost_delta"),
+            row.get("unmet_delta"),
+            row.get("recovery_cost"),
+            row.get("restored_pp"),
+            row.get("residual_units"),
+        ])
+
+    payload = output.getvalue().encode("utf-8")
+    filename = "pre-mortem-analytics-overview.csv"
+    return Response(
+        content=payload,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

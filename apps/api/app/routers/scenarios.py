@@ -12,6 +12,7 @@ from app.repo import database as db
 from app.services.advisory import scenario_brief
 from app.services.audit import record as record_activity
 from app.services.reporting import (
+    export_all_scenarios_csv,
     export_all_scenarios_xlsx,
     export_scenario_csv,
     export_scenario_xlsx,
@@ -19,6 +20,7 @@ from app.services.reporting import (
 from app.services.scenario_service import (
     _clean_name,
     _stored_disruptions,
+    compare_scenarios,
     create_disrupted_scenario,
     duplicate_scenario,
     recover_scenario,
@@ -97,6 +99,17 @@ def list_scenarios(limit: int = 25, offset: int = 0):
         "limit": limit,
         "offset": offset,
     }
+
+
+@router.get("/compare")
+def compare_scenarios_route(a: str, b: str):
+    """Compare two scenarios side-by-side on baseline/disrupted/recovered KPIs."""
+    try:
+        return compare_scenarios(a, b)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to compare scenarios") from None
 
 
 @router.post("/")
@@ -223,6 +236,38 @@ def export_all_scenarios_xlsx_file():
     return Response(
         content=payload,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/export-all.csv")
+def export_all_scenarios_csv_file():
+    """Download every scenario as a single CSV file (scenario blocks, one after another)."""
+    scenarios = db.list_scenarios(limit=1000)
+    items = []
+    for scen in scenarios:
+        plans = {
+            "baseline": db.get_plan(scen["baseline_plan_id"]) if scen.get("baseline_plan_id") else None,
+            "disrupted": db.get_plan(scen["disrupted_plan_id"]) if scen.get("disrupted_plan_id") else None,
+            "recovered": db.get_plan(scen["recovered_plan_id"]) if scen.get("recovered_plan_id") else None,
+        }
+        ordered = [p for p in plans.values() if p]
+        if not ordered:
+            continue
+        items.append({"scenario": scen, "plans": ordered})
+
+    if not items:
+        raise HTTPException(status_code=404, detail="No scenarios to export")
+
+    try:
+        payload = export_all_scenarios_csv(items)
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to export scenarios as CSV") from None
+
+    filename = "pre-mortem-all-scenarios.csv"
+    return Response(
+        content=payload,
+        media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 

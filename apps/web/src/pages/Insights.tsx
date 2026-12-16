@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Database,
+  Download,
   Gauge,
   History,
   Layers,
@@ -34,6 +35,7 @@ import { Stat } from '../components/Stat';
 import { EmptyState } from '../components/EmptyState';
 import { ChartTooltip } from '../components/ChartTooltip';
 import {
+  exportAnalyticsCsv,
   getAnalytics,
   listActivity,
   type ActivityEvent,
@@ -144,6 +146,26 @@ export default function Insights() {
     activity.refetch();
   };
 
+  const [exporting, setExporting] = React.useState(false);
+  const onExportCsv = async () => {
+    setExporting(true);
+    try {
+      const blob = await exportAnalyticsCsv();
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = 'pre-mortem-analytics-overview.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(href);
+    } catch {
+      // no inline surface here; the button simply re-enables
+    } finally {
+      setExporting(false);
+    }
+  };
+
   if (analytics.isLoading) {
     return (
       <div className="space-y-7" aria-busy="true" aria-label="Loading workspace insights">
@@ -176,6 +198,10 @@ export default function Insights() {
             <Button variant="outline" size="sm" onClick={refresh} disabled={analytics.isFetching || activity.isFetching}>
               <RefreshCw className={cn('h-3.5 w-3.5', (analytics.isFetching || activity.isFetching) && 'animate-spin')} />
               Refresh
+            </Button>
+            <Button variant="outline" size="sm" onClick={onExportCsv} disabled={exporting}>
+              <Download className="h-3.5 w-3.5" />
+              {exporting ? 'Preparing…' : 'Export CSV'}
             </Button>
             <Button size="sm" asChild>
               <Link to="/disruption">

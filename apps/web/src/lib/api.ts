@@ -373,6 +373,22 @@ export type CompareResponse = {
   tradeoff_narrative: string;
 };
 
+export type CrossScenarioCompareResponse = {
+  a: {
+    scenario: { id: string; name?: string | null; status: string; created_at: string };
+    kpis: { baseline: KPISnapshot | null; disrupted: KPISnapshot | null; recovered: KPISnapshot | null };
+  };
+  b: {
+    scenario: { id: string; name?: string | null; status: string; created_at: string };
+    kpis: { baseline: KPISnapshot | null; disrupted: KPISnapshot | null; recovered: KPISnapshot | null };
+  };
+  deltas: Record<
+    string,
+    { fulfillment_delta: number; cost_delta: number; unmet_delta: number }
+  >;
+  narrative: string;
+};
+
 export type ResilienceComponent = {
   key: string;
   label: string;
@@ -797,6 +813,32 @@ export async function exportAllScenariosXlsx(): Promise<Blob> {
   });
   if (!res.ok) {
     throw new Error(`All-scenarios Excel export failed (${res.status})`);
+  }
+  return res.blob();
+}
+
+export async function exportAllScenariosCsv(): Promise<Blob> {
+  const res = await fetchWithTimeout('/api/v1/scenarios/export-all.csv', {
+    headers: { Accept: 'text/csv' },
+  });
+  if (!res.ok) {
+    throw new Error(`All-scenarios CSV export failed (${res.status})`);
+  }
+  return res.blob();
+}
+
+export async function compareScenarios(a: string, b: string): Promise<CrossScenarioCompareResponse> {
+  return request<CrossScenarioCompareResponse>(
+    `/api/v1/scenarios/compare?a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`,
+  );
+}
+
+export async function exportAnalyticsCsv(): Promise<Blob> {
+  const res = await fetchWithTimeout('/api/v1/analytics/overview/export.csv', {
+    headers: { Accept: 'text/csv' },
+  });
+  if (!res.ok) {
+    throw new Error(`Analytics CSV export failed (${res.status})`);
   }
   return res.blob();
 }

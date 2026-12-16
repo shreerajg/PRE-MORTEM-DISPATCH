@@ -454,3 +454,105 @@ def export_all_scenarios_xlsx(items) -> bytes:
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def export_all_scenarios_csv(items) -> bytes:
+    """Render every scenario as one CSV file.
+
+    ``items`` is a list of dicts shaped as ``{"scenario": scen, "plans": [plan, ...]}``
+    (plans in display order, baseline → recovered). Each scenario is a ``Scenario:``
+    header followed by the per-plan ``Allocations`` / ``Unmet`` / ``KPIs`` sections,
+    using the same data and formula escaping as :func:`export_scenario_csv`.
+    """
+    output = io.StringIO()
+    writer = csv.writer(output)
+
+    for item in items or []:
+        scen = item.get("scenario", {})
+        if isinstance(scen, dict):
+            scen_id = scen.get("id", "scenario")
+            scen_name = scen.get("name")
+        else:
+            scen_id = getattr(scen, "id", "scenario")
+            scen_name = getattr(scen, "name", None)
+        if scen_name:
+            writer.writerow([
+                f"Scenario: {_spreadsheet_safe(scen_name)} ({_spreadsheet_safe(scen_id)})"
+            ])
+        else:
+            writer.writerow([_spreadsheet_safe(f"Scenario: {scen_id}")])
+        writer.writerow([])
+
+        plans = item.get("plans")
+        if isinstance(plans, dict):
+            plan_list = list(plans.values())
+        elif isinstance(plans, list):
+            plan_list = plans
+        else:
+            plan_list = [plans]
+
+        for plan in plan_list:
+            pid, ptype, allocations, unmet, kpis = _normalize_plan(plan)
+            writer.writerow([
+                f"Plan: {_spreadsheet_safe(pid)} ({_spreadsheet_safe(ptype)})"
+            ])
+            writer.writerow(["Allocations"])
+            writer.writerow(["warehouse_id", "destination_id", "product_id", "route_id", "quantity"])
+            for a in allocations or []:
+                if isinstance(a, dict):
+                    writer.writerow([
+                        _spreadsheet_safe(a.get("warehouse_id", "")),
+                        _spreadsheet_safe(a.get("destination_id", "")),
+                        _spreadsheet_safe(a.get("product_id", "")),
+                        _spreadsheet_safe(a.get("route_id", "")),
+                        a.get("quantity", ""),
+                    ])
+                else:
+                    writer.writerow([
+                        _spreadsheet_safe(getattr(a, "warehouse_id", "")),
+                        _spreadsheet_safe(getattr(a, "destination_id", "")),
+                        _spreadsheet_safe(getattr(a, "product_id", "")),
+                        _spreadsheet_safe(getattr(a, "route_id", "")),
+                        getattr(a, "quantity", ""),
+                    ])
+            writer.writerow([])
+            writer.writerow(["Unmet"])
+            writer.writerow(["destination_id", "product_id", "quantity", "priority"])
+            for u in unmet or []:
+                if isinstance(u, dict):
+                    writer.writerow([
+                        _spreadsheet_safe(u.get("destination_id", "")),
+                        _spreadsheet_safe(u.get("product_id", "")),
+                        u.get("quantity", ""),
+                        u.get("priority", ""),
+                    ])
+                else:
+                    writer.writerow([
+                        _spreadsheet_safe(getattr(u, "destination_id", "")),
+                        _spreadsheet_safe(getattr(u, "product_id", "")),
+                        getattr(u, "quantity", ""),
+                        getattr(u, "priority", ""),
+                    ])
+            writer.writerow([])
+            writer.writerow(["KPIs"])
+            writer.writerow(["metric", "value"])
+            if isinstance(kpis, dict):
+                items_iter = kpis.items()
+            else:
+                try:
+                    items_iter = (kpis.model_dump() if hasattr(kpis, "model_dump") else dict(kpis)).items()
+                except Exception:
+                    items_iter = [("kpis", str(kpis))]
+            for metric, value in items_iter:
+                if isinstance(value, dict):
+                    import json
+                    value = json.dumps(value)
+                writer.writerow([
+                    _spreadsheet_safe(str(metric)),
+                    _spreadsheet_safe(value),
+                ])
+            writer.writerow([])
+            writer.writerow([])
+
+    content = output.getvalue()
+    return content.encode("utf-8")

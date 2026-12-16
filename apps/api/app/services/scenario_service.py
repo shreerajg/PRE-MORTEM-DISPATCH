@@ -398,3 +398,103 @@ def duplicate_scenario(scenario_id: str) -> dict:
         },
     )
     return result
+
+
+def _extract_phase_kpis(scen: Dict[str, Any]) -> Dict[str, Optional[Dict[str, Any]]]:
+    """Return {baseline, disrupted, recovered} KPI dicts for a scenario."""
+    def kpis(plan):
+        if not plan:
+            return None
+        data = plan.get("data", {})
+        k = data.get("kpis", {})
+        if not k and "fulfillment_rate" in data:
+            k = {
+                "fulfillment_rate": data.get("fulfillment_rate"),
+                "total_cost": data.get("total_cost"),
+                "unmet": sum(float(u.get("quantity", 0)) for u in data.get("unmet", [])),
+            }
+        return k
+
+    return {
+        "baseline": kpis(db.get_plan(scen["baseline_plan_id"]) if scen.get("baseline_plan_id") else None),
+        "disrupted": kpis(db.get_plan(scen["disrupted_plan_id"]) if scen.get("disrupted_plan_id") else None),
+        "recovered": kpis(db.get_plan(scen["recovered_plan_id"]) if scen.get("recovered_plan_id") else None),
+    }
+
+
+def compare_scenarios(a_id: str, b_id: str) -> dict:
+    """Compare two scenarios side-by-side on their baseline/disrupted/recovered KPIs."""
+    scen_a = db.get_scenario(a_id)
+    if not scen_a:
+        raise HTTPException(status_code=404, detail=f"Scenario {a_id} not found")
+    scen_b = db.get_scenario(b_id)
+    if not scen_b:
+        raise HTTPException(status_code=404, detail=f"Scenario {b_id} not found")
+
+    ka = _extract_phase_kpis(scen_a)
+    kb = _extract_phase_kpis(scen_b)
+
+    def _summary(scen):
+        return {
+            "id": scen["id"],
+            "name": scen.get("name"),
+            "status": scen.get("status"),
+            "created_at": scen.get("created_at"),
+        }
+
+    deltas: Dict[str, Any] = {}
+    for phase in ("baseline", "disrupted", "recovered"):
+        x, y = ka[phase], kb[phase]
+        if x and y:
+            deltas[phase] = {
+                "fulfillment_delta": round(
+                    float(y.get("fulfillment_rate", 0) or 0) - float(x.get("fulfillment_rate", 0) or 0), 6
+                ),
+                "cost_delta": round(
+                    float(y.get("total_cost", 0) or 0) - float(x.get("total_cost", 0) or 0), 4
+                ),
+                "unmet_delta": round(
+                    float(y.get("unmet", 0) or 0) - float(x.get("unmet", 0) or 0), 4
+                ),
+            }
+
+    narrative = ""
+    da, db_k = ka["disrupted"], kb["disrupted"]
+    if da and db_k:
+        a_ful = float(da.get("fulfillment_rate", 0) or 0) * 100
+        b_ful = float(db_k.get("fulfillment_rate", 0) or 0) * 100
+        a_unmet = float(da.get("unmet", 0) or 0)
+        b_unmet = float(db_k.get("unmet", 0) or 0)
+        if abs(b_ful - a_ful) < 0.05:
+            narrative = (
+                f"Both scenarios end at {a_ful:.1f}% fulfillment under disruption "
+                f"(unmet: {a_unmet:.0f} vs {b_unmet:.0f} units)."
+            )
+        else:
+            better = "B" if b_ful > a_ful else "A"
+            narrative = (
+                f"Scenario {better} holds up better under disruption: "
+                f"{max(a_ful, b_ful):.1f}% vs {min(a_ful, b_ful):.1f}% fulfillment."
+            )
+    ra, rb = ka["recovered"], kb["recovered"]
+    if ra and rb:
+        a_rec = float(ra.get("fulfillment_rate", 0) or 0) * 100
+        b_rec = float(rb.get("fulfillment_rate", 0) or 0) * 100
+        if abs(b_rec - a_rec) > 0.05:
+            better = "B" if b_rec > a_rec else "A"
+            narrative += f" After recovery, Scenario {better} leads: {max(a_rec, b_rec):.1f}% vs {min(a_rec, b_rec):.1f}%."
+        else:
+            narrative += f" After recovery both reach {a_rec:.1f}% fulfillment."
+    elif ra and not rb:
+        narrative += " Only Scenario A has a recovery plan yet."
+    elif not ra and rb:
+        narrative += " Only Scenario B has a recovery plan yet."
+    if not narrative:
+        narrative = "Select two scenarios to compare their outcomes."
+
+    return {
+        "a": {"scenario": _summary(scen_a), "kpis": ka},
+        "b": {"scenario": _summary(scen_b), "kpis": kb},
+        "deltas": deltas,
+        "narrative": narrative.strip(),
+    }

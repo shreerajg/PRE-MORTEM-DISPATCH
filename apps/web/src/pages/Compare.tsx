@@ -20,7 +20,7 @@ import { PageHeader } from '../components/PageHeader';
 import { PlanJourney } from '../components/PlanJourney';
 import { ScenarioPicker } from '../components/ScenarioPicker';
 import { ChartTooltip } from '../components/ChartTooltip';
-import { compareScenario, listScenarios } from '../lib/api';
+import { compareScenario, compareScenarios, listScenarios } from '../lib/api';
 import { cn, solverStatusTone } from '../lib/utils';
 import { useAppStore } from '../stores/appStore';
 
@@ -55,6 +55,24 @@ const METRICS: MetricRow[] = [
 
 const PHASE_COLORS = ['#94a3b8', '#ef4444', '#10b981'];
 
+const XMETRICS: Array<{
+  label: string;
+  key: string;
+  fmt: (v: number) => string;
+  deltaKey: DeltaKey;
+  goodWhenUp: boolean;
+}> = [
+  {
+    label: 'Fulfillment rate',
+    key: 'fulfillment_rate',
+    fmt: (v) => `${(v * 100).toFixed(1)}%`,
+    deltaKey: 'fulfillment_delta',
+    goodWhenUp: true,
+  },
+  { label: 'Unmet units', key: 'unmet', fmt: int, deltaKey: 'unmet_delta', goodWhenUp: false },
+  { label: 'Total cost', key: 'total_cost', fmt: money, deltaKey: 'cost_delta', goodWhenUp: false },
+];
+
 export default function Compare() {
   const { scenarioId, setScenarioId } = useAppStore();
   const [sid, setSid] = React.useState(scenarioId ?? '');
@@ -74,6 +92,20 @@ export default function Compare() {
     queryFn: () => compareScenario(sid),
     enabled: !!sid,
   });
+
+  const [xA, setXA] = React.useState('');
+  const [xB, setXB] = React.useState('');
+  React.useEffect(() => {
+    if (!xA && scenarios.length) setXA(scenarios[0].id);
+    if (!xB && scenarios.length > 1) setXB(scenarios[1].id);
+  }, [scenarios, xA, xB]);
+
+  const crossQuery = useQuery({
+    queryKey: ['compare-scenarios', xA, xB],
+    queryFn: () => compareScenarios(xA, xB),
+    enabled: !!xA && !!xB && xA !== xB,
+  });
+  const cross = crossQuery.data;
 
   const cmp = cmpQuery.data;
   const b = cmp?.baseline?.kpis ?? null;
@@ -385,6 +417,88 @@ export default function Compare() {
           </Card>
         </>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <GitCompare className="h-4 w-4 text-slate-400" /> Compare two scenarios
+          </CardTitle>
+          <CardDescription>
+            Pick any two stored scenarios to see their baseline/disrupted/recovered KPIs side by side,
+            with server-computed deltas (B − A).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <ScenarioPicker id="xcomp-a" label="Scenario A" value={xA} scenarios={scenarios} onChange={setXA} />
+            <ScenarioPicker id="xcomp-b" label="Scenario B" value={xB} scenarios={scenarios} onChange={setXB} />
+          </div>
+
+          {crossQuery.isError ? (
+            <div className="rounded-xl border border-red-600/15 bg-red-50 p-3 text-[12.5px] text-red-700">
+              {String((crossQuery.error as Error).message)}
+            </div>
+          ) : null}
+
+          {cross ? (
+            <>
+              <p className="rounded-xl border border-slate-900/[0.06] bg-slate-50/60 p-3 text-[12.5px] leading-relaxed text-slate-700">
+                {cross.narrative}
+              </p>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Phase</TableHead>
+                      <TableHead>Metric</TableHead>
+                      <TableHead className="text-right">Scenario A</TableHead>
+                      <TableHead className="text-right">Scenario B</TableHead>
+                      <TableHead className="text-right">Δ B−A</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {(
+                      [
+                        ['Baseline', 'baseline'],
+                        ['Disrupted', 'disrupted'],
+                        ['Recovered', 'recovered'],
+                      ] as const
+                    ).map(([phaseLabel, phase]) => (
+                      <React.Fragment key={phase}>
+                        {XMETRICS.map((m) => {
+                          const aVal = valueOf(cross.a.kpis[phase], m.key);
+                          const bVal = valueOf(cross.b.kpis[phase], m.key);
+                          const delta = cross.deltas[phase]?.[m.deltaKey] ?? null;
+                          const isFirst = m === XMETRICS[0];
+                          return (
+                            <TableRow key={m.label}>
+                              <TableCell>
+                                {isFirst ? <span className="font-medium text-slate-700">{phaseLabel}</span> : null}
+                              </TableCell>
+                              <TableCell>{m.label}</TableCell>
+                              <TableCell className="text-right tabular text-slate-600">
+                                {aVal === null ? '—' : m.fmt(aVal)}
+                              </TableCell>
+                              <TableCell className="text-right font-medium tabular text-slate-900">
+                                {bVal === null ? '—' : m.fmt(bVal)}
+                              </TableCell>
+                              <DeltaCell value={delta} kind={m.deltaKey} goodWhenUp={m.goodWhenUp} />
+                            </TableRow>
+                          );
+                        })}
+                      </React.Fragment>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
+          ) : (
+            <p className="py-6 text-center text-[12.5px] text-slate-500">
+              Select two different scenarios to compare them.
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

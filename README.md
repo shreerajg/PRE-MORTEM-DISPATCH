@@ -20,7 +20,7 @@ number computed, not narrated.
 | ★ | **Resilience** | Scores ordinary-lane redundancy, contingency coverage, capacity headroom, inventory concentration and deadline margin before a failure is simulated. Vulnerabilities are ranked by affected units × destination priority. |
 | 3 | **Disruption Lab** | Mutates *real planning inputs* — reduced stock, zeroed supply, a closed lane, or added transit days — alone or up to five at once, applied in order. Impact is the difference between two computed plans. |
 | 4 | **Recovery** | Re-plans using contingency lanes and priority ordering, lists each concrete allocation change with its unit cost, and names the constraint behind every residual gap. |
-| 5 | **Compare** | Baseline / disrupted / recovered side by side, with server-computed deltas and a written trade-off. |
+| 5 | **Compare** | Baseline / disrupted / recovered side by side, with server-computed deltas and a written trade-off — and compare **any two scenarios** against each other. |
 | 6 | **Exports** | CSV or Excel (.xlsx) built from the stored plan data, so they match the screen exactly — including a single workbook of all scenarios. |
 
 ### Feature overview
@@ -41,10 +41,10 @@ tooling — and every number is computed, never narrated:
 - **Recovery** — re-plan using contingency lanes and priority ordering, list each concrete
   allocation change with its unit cost, and name the constraint behind every residual gap.
 - **Compare & Insights** — baseline/disrupted/recovered side by side with server-computed
-  deltas and a written trade-off, plus aggregated trend, disruption mix and recovery
-  economics.
-- **Exports** — CSV or multi-sheet Excel per scenario, **plus a single workbook of every
-  scenario** (one sheet per run) for one-click archiving.
+  deltas and a written trade-off, plus the ability to compare any two scenarios against each
+  other, and aggregated trend, disruption mix and recovery economics (exportable to CSV).
+- **Exports** — CSV or multi-sheet Excel per scenario, **plus a single workbook or CSV of
+  every scenario** for one-click archiving.
 - **Scenario engine** — named, disposable runs; **fork/duplicate** any scenario; free-text
   **notes** on a run; severity sweeps; consumer service briefs; and solver-tested
   mitigations that re-solve each candidate action.
@@ -99,8 +99,10 @@ limiting destination×product rows. It never reports a success it cannot compute
 - **CSV and Excel exports** — the scenario downloads as CSV or as a multi-sheet `.xlsx`
   workbook (`Overview`, `Allocations`, `Unmet`, `KPIs`) built from the stored plan data, with
   spreadsheet-formula escaping so imported text is never evaluated by a spreadsheet app. A
-  **download-all-scenarios** Excel file covers every run (one sheet per scenario) for a
-  single archive.
+  **download-all-scenarios** file covers every run — one Excel sheet per scenario or one CSV
+  (scenario blocks) for a single archive, and the Insights aggregate overview exports to CSV too.
+- **Compare any two scenarios** — alongside the intra-run comparison, pick two stored scenarios
+  to see their baseline/disrupted/recovered KPIs side by side with server-computed deltas.
 
 ### How it serves both sides of the supply chain
 
@@ -230,7 +232,7 @@ OR-Tools ran.
 
 ```bash
 # Backend: allocation, lifecycle, resilience and full API workflow
-apps/api/.venv/Scripts/python -m pytest apps/api/tests -q  # 116 passed (Windows)
+apps/api/.venv/Scripts/python -m pytest apps/api/tests -q  # 120 passed (Windows)
 # On macOS/Linux, use apps/api/.venv/bin/python instead.
 
 # Frontend typecheck + production build

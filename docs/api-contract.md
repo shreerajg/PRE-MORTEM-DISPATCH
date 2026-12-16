@@ -1,6 +1,7 @@
 # API contract — `/api/v1`
 
-All endpoints return JSON except `/scenarios/{id}/export` (CSV), and
+All endpoints return JSON except the export routes: `/scenarios/{id}/export`,
+`/scenarios/export-all.csv` and `/analytics/overview/export.csv` (CSV), and
 `/scenarios/{id}/export.xlsx` / `/scenarios/export-all.xlsx` (Excel workbooks).
 Every response carries `X-Request-ID` (caller-supplied values are preserved) and
 `X-Process-Time-Ms`. Errors use a single envelope that repeats the id:
@@ -474,6 +475,24 @@ scenarios (id, name, status, plan ids, notes), then one sheet per scenario conta
 the same flattened `Allocations` / `Unmet` / `KPIs` sections as the single-scenario
 export. Empty (no scenarios) returns `404`.
 
+### `GET /scenarios/export-all.csv`
+`text/csv; charset=utf-8` with `Content-Disposition: attachment; filename="pre-mortem-all-scenarios.csv"`.
+
+One CSV file covering every stored scenario: each scenario is a `Scenario: <name> (<id>)`
+header followed by the per-plan `Allocations` / `Unmet` / `KPIs` sections, using the same
+data and formula escaping as `GET /scenarios/{id}/export`. Empty (no scenarios) returns `404`.
+
+### `GET /scenarios/compare?a=<id>&b=<id>`
+Compare two stored scenarios side by side on their baseline/disrupted/recovered KPIs.
+Returns:
+
+- `a` / `b` — each with `scenario` (id, name, status, created_at) and `kpis`
+  (`baseline`, `disrupted`, `recovered` snapshots).
+- `deltas` — per-phase `{ fulfillment_delta, cost_delta, unmet_delta }` (B − A).
+- `narrative` — a short computed comparison of the two runs.
+
+Missing scenario id returns `404`.
+
 ### `POST /scenarios/{id}/duplicate`
 Fork a scenario: a new scenario is created from the same baseline plan and the same
 disruption configuration (events are replayed, so the copy gets fresh plan ids and is
@@ -486,8 +505,6 @@ Body: `{"notes": string}`. Stores free-text notes on the scenario (returned in l
 detail responses as `notes`). A blank or whitespace-only value clears the notes (`null`).
 
 ---
-
-## Activity
 
 ## Activity
 
@@ -540,6 +557,13 @@ Read-only aggregation of stored scenario KPIs. Plans are not re-solved; only
 ```
 `trend` is oldest → newest; `total_scenarios` is the table count, which can exceed the
 analyzed page size.
+
+### `GET /analytics/overview/export.csv`
+`text/csv; charset=utf-8` with `Content-Disposition: attachment; filename="pre-mortem-analytics-overview.csv"`.
+
+Same aggregation as `GET /analytics/overview` rendered as CSV in three sections:
+`summary` (headline metrics), `by_type` (disruption mix), and `trend` (one row per
+scenario). `limit` defaults to 100.
 
 ---
 

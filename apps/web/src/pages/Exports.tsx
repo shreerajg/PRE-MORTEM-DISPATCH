@@ -8,7 +8,14 @@ import { Badge } from '../components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
 import { PageHeader } from '../components/PageHeader';
 import { ScenarioPicker } from '../components/ScenarioPicker';
-import { compareScenario, exportAllScenariosXlsx, exportScenario, exportScenarioXlsx, listScenarios } from '../lib/api';
+import {
+  compareScenario,
+  exportAllScenariosCsv,
+  exportAllScenariosXlsx,
+  exportScenario,
+  exportScenarioXlsx,
+  listScenarios,
+} from '../lib/api';
 import { useAppStore } from '../stores/appStore';
 
 const CONTENTS = [
@@ -23,6 +30,7 @@ export default function Exports() {
   const [sid, setSid] = React.useState(scenarioId ?? '');
   const [downloading, setDownloading] = React.useState(false);
   const [downloadingAll, setDownloadingAll] = React.useState(false);
+  const [downloadingAllCsv, setDownloadingAllCsv] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [done, setDone] = React.useState<string | null>(null);
 
@@ -92,6 +100,30 @@ export default function Exports() {
       setError(String((e as Error).message));
     } finally {
       setDownloadingAll(false);
+    }
+  };
+
+  const doExportAllCsv = async () => {
+    setError(null);
+    setDone(null);
+    setDownloadingAllCsv(true);
+    try {
+      const blob = await exportAllScenariosCsv();
+      const href = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = href;
+      a.download = 'pre-mortem-all-scenarios.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(href);
+      setDone(
+        `Downloaded pre-mortem-all-scenarios.csv (${Math.max(1, Math.round(blob.size / 1024))} KB) — every scenario in one file`,
+      );
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setDownloadingAllCsv(false);
     }
   };
 
@@ -178,10 +210,16 @@ export default function Exports() {
                   {downloading ? 'Preparing…' : 'Download Excel (.xlsx)'}
                 </Button>
               </div>
-              <Button variant="outline" onClick={doExportAllXlsx} disabled={downloadingAll} className="w-full sm:w-auto">
-                <FileSpreadsheet className="h-4 w-4" />
-                {downloadingAll ? 'Preparing…' : 'Download all scenarios (.xlsx)'}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={doExportAllXlsx} disabled={downloadingAll} className="w-full sm:w-auto">
+                  <FileSpreadsheet className="h-4 w-4" />
+                  {downloadingAll ? 'Preparing…' : 'Download all scenarios (.xlsx)'}
+                </Button>
+                <Button variant="outline" onClick={doExportAllCsv} disabled={downloadingAllCsv} className="w-full sm:w-auto">
+                  <FileText className="h-4 w-4" />
+                  {downloadingAllCsv ? 'Preparing…' : 'Download all scenarios (.csv)'}
+                </Button>
+              </div>
 
               {error ? (
                 <div className="flex items-start gap-2 rounded-xl border border-red-600/15 bg-red-50 p-3 text-[12.5px] text-red-700">
